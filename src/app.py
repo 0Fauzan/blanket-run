@@ -1,189 +1,97 @@
-
-import json
-import os
-import time
-import uuid
-import logging
-
+import json, os, time, uuid
 from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
-
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
 
+CORS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+}
 
-def _num(value):
-    if isinstance(value, Decimal):
-        return int(value) if value == int(value) else float(value)
+def _num(o):
+    if isinstance(o, Decimal):
+        return int(o) if o == int(o) else float(o)
     raise TypeError
 
-
 def resp(code, body):
-    return {
-        "statusCode": code,
-        "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(body, default=_num)
-    }
-
+    return {"statusCode": code,
+            "headers": {"Content-Type": "application/json", **CORS},
+            "body": json.dumps(body, default=_num)}
 
 def list_items(kind):
-    items = []
-    params = {
-        "FilterExpression": Attr("type").eq(kind)
-    }
+    items = table.scan(FilterExpression=Attr("type").eq(kind))["Items"]
+    return sorted(items, key=lambda i: i["createdAt"], reverse=True)
 
-    while True:
-        result = table.scan(**params)
-        items.extend(result.get("Items", []))
-
-        if "LastEvaluatedKey" not in result:
-            break
-
-        params["ExclusiveStartKey"] = result["LastEvaluatedKey"]
-
-    return sorted(
-        items,
-        key=lambda item: item["createdAt"],
-        reverse=True
-    )
-
-
-def create(kind, body):
-    place = body.get("point") or body.get("shelter")
-
-    if not place:
-        raise KeyError("point or shelter")
-
-    if not body.get("item"):
-        raise KeyError("item")
-
-    if "qty" not in body:
-        raise KeyError("qty")
-
-    qty = int(body["qty"])
-
-    if qty <= 0:
-        raise ValueError("Quantity must be greater than zero")
-
-    item = {
-        "id": str(uuid.uuid4()),
-        "type": kind,
-        "createdAt": int(time.time()),
-        "place": place,
-        "item": body["item"],
-        "qty": qty
-    }
-
+def create(kind, b):
+    place = b.get("point") or b.get("shelter")
+    item = {"id": str(uuid.uuid4()), "type": kind,
+            "createdAt": int(time.time()),
+            "place": place, "item": b["item"], "qty": int(b["qty"])}
     if kind == "BUNDLE":
         item["status"] = "OPEN"
-
     table.put_item(Item=item)
-
     return item
 
-
-def claim(bundle_id, body):
+def claim(bid, b):
     try:
-        result = table.update_item(
-            Key={"id": bundle_id},
-            UpdateExpression=(
-                "SET #s = :c, claimedBy = :v, claimedAt = :t"
-            ),
-            ConditionExpression=(
-                "attribute_exists(id) AND #s = :o"
-            ),
-            ExpressionAttributeNames={
-                "#s": "status"
-            },
-            ExpressionAttributeValues={
-                ":c": "CLAIMED",
-                ":o": "OPEN",
-                ":v": body["volunteer"],
-                ":t": int(time.time())
-            },
-            ReturnValues="ALL_NEW"
-        )
-
-        return resp(200, result["Attributes"])
-
-    except ClientError as error:
-        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return resp(409, {
-                "error": "Already claimed by someone else"
-            })
+        r = table.update_item(
+            Key={"id": bid},
+            UpdateExpression="SET #s = :c, claimedBy = :v, claimedAt = :t",
+            ConditionExpression="attribute_exists(id) AND #s = :o",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":c": "CLAIMED", ":o": "OPEN",
+                                       ":v": b["volunteer"], ":t": int(time.time())},
+            ReturnValues="ALL_NEW")
+        return resp(200, r["Attributes"])
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return resp(409, {"error": "Already claimed by someone else"})
         raise
 
-
-def deliver(bundle_id, body):
+def deliver(bid, b):
     try:
-        result = table.update_item(
-            Key={"id": bundle_id},
+        r = table.update_item(
+            Key={"id": bid},
             UpdateExpression="SET #s = :d",
             ConditionExpression="#s = :c AND claimedBy = :v",
-            ExpressionAttributeNames={
-                "#s": "status"
-            },
-            ExpressionAttributeValues={
-                ":d": "DELIVERED",
-                ":c": "CLAIMED",
-                ":v": body["volunteer"]
-            },
-            ReturnValues="ALL_NEW"
-        )
-
-        return resp(200, result["Attributes"])
-
-    except ClientError as error:
-        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return resp(409, {
-                "error": "Only the volunteer who claimed it can mark it delivered"
-            })
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":d": "DELIVERED", ":c": "CLAIMED", ":v": b["volunteer"]},
+            ReturnValues="ALL_NEW")
+        return resp(200, r["Attributes"])
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return resp(409, {"error": "Only the volunteer who claimed it can mark it delivered"})
         raise
 
+def handler(event, ctx):
+    m = event["requestContext"]["http"]["method"]
+    if m == "OPTIONS":
+        return {"statusCode": 204, "headers": CORS, "body": ""}
 
-def handler(event, context):
+    parts = [p for p in event["rawPath"].split("/") if p]
     try:
-        method = event["requestContext"]["http"]["method"]
-        path = event.get("rawPath", "/")
+        body = json.loads(event.get("body") or "{}")
+    except ValueError:
+        return resp(400, {"error": "invalid JSON"})
 
-        parts = [part for part in path.split("/") if part]
-
-        try:
-            body = json.loads(event.get("body") or "{}")
-        except json.JSONDecodeError:
-            return resp(400, {"error": "Invalid JSON body"})
-
-        if parts == ["bundles"] and method == "GET":
+    try:
+        if parts == ["bundles"] and m == "GET":
             return resp(200, list_items("BUNDLE"))
-
-        if parts == ["bundles"] and method == "POST":
+        if parts == ["bundles"] and m == "POST":
             return resp(201, create("BUNDLE", body))
-
-        if parts == ["requests"] and method == "GET":
+        if parts == ["requests"] and m == "GET":
             return resp(200, list_items("REQUEST"))
-
-        if parts == ["requests"] and method == "POST":
+        if parts == ["requests"] and m == "POST":
             return resp(201, create("REQUEST", body))
-
-        if len(parts) == 3 and parts[0] == "bundles" and method == "POST":
+        if len(parts) == 3 and parts[0] == "bundles" and m == "POST":
             if parts[2] == "claim":
                 return claim(parts[1], body)
-
             if parts[2] == "deliver":
                 return deliver(parts[1], body)
-
-        return resp(404, {"error": "Route not found"})
-
-    except KeyError as error:
-        return resp(400, {"error": f"Missing field: {error}"})
-
-    except ValueError as error:
-        return resp(400, {"error": str(error)})
-
-    except Exception:
-        logger.exception("Unexpected backend error")
-        return resp(500, {"error": "Internal server error"})
+        return resp(404, {"error": "not found"})
+    except (KeyError, ValueError) as e:
+        return resp(400, {"error": f"bad request: {e}"})
