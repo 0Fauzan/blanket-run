@@ -1,4 +1,4 @@
-import hmac, json, os, time, uuid
+import hmac, json, os, re, time, uuid
 from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Attr
@@ -14,29 +14,52 @@ CORS = {
     "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
 }
 
+
 def _num(o):
     if isinstance(o, Decimal):
         return int(o) if o == int(o) else float(o)
     raise TypeError
+
 
 def resp(code, body):
     return {"statusCode": code,
             "headers": {"Content-Type": "application/json", **CORS},
             "body": json.dumps(body, default=_num)}
 
+
+# ---------- validation ----------
+
+def clean_text(v, field, lo=2, hi=60):
+    s = re.sub(r"\s+", " ", str(v or "")).strip()
+    if not (lo <= len(s) <= hi):
+        raise ValueError(f"{field} must be {lo} to {hi} characters")
+    if len({c for c in s.lower() if c.isalnum()}) < 3:
+        raise ValueError(f"{field} doesn't look right")
+    return s
+
+
+# ---------- public ----------
+
 def list_items(kind):
     items = table.scan(FilterExpression=Attr("type").eq(kind))["Items"]
     return sorted(items, key=lambda i: i["createdAt"], reverse=True)
 
+
 def create(kind, b):
-    place = b.get("point") or b.get("shelter")
-    item = {"id": str(uuid.uuid4()), "type": kind,
-            "createdAt": int(time.time()),
-            "place": place, "item": b["item"], "qty": int(b["qty"])}
+    place = clean_text(b.get("point") or b.get("shelter"), "Place")
+    item = clean_text(b.get("item"), "Item", 2, 30)
+    item = item[0].upper() + item[1:].lower()
+    qty = int(b["qty"])
+    if not 1 <= qty <= 1000:
+        raise ValueError("Quantity must be between 1 and 1000")
+    row = {"id": str(uuid.uuid4()), "type": kind,
+           "createdAt": int(time.time()),
+           "place": place, "item": item, "qty": qty}
     if kind == "BUNDLE":
-        item["status"] = "OPEN"
-    table.put_item(Item=item)
-    return item
+        row["status"] = "OPEN"
+    table.put_item(Item=row)
+    return row
+
 
 def claim(bid, b):
     expr = "SET #s = :c, claimedBy = :v, claimedAt = :t"
@@ -61,6 +84,7 @@ def claim(bid, b):
             return resp(409, {"error": "Already claimed by someone else"})
         raise
 
+
 def redirect(bid, b):
     did = b.get("destinationId")
     if not did:
@@ -83,6 +107,7 @@ def redirect(bid, b):
             return resp(409, {"error": "Only the volunteer who claimed it can change the destination"})
         raise
 
+
 def deliver(bid, b):
     try:
         r = table.update_item(
@@ -98,11 +123,13 @@ def deliver(bid, b):
             return resp(409, {"error": "Only the volunteer who claimed it can mark it delivered"})
         raise
 
+
 # ---------- admin ----------
 
 def is_admin(event):
     key = (event.get("headers") or {}).get("x-admin-key", "")
     return bool(ADMIN_KEY) and hmac.compare_digest(key.encode(), ADMIN_KEY.encode())
+
 
 def admin_update(iid, b):
     cur = table.get_item(Key={"id": iid}).get("Item")
@@ -153,6 +180,7 @@ def admin_update(iid, b):
         kw["ExpressionAttributeValues"] = vals
     return resp(200, table.update_item(**kw)["Attributes"])
 
+
 def admin_delete(iid):
     try:
         table.delete_item(Key={"id": iid}, ConditionExpression="attribute_exists(id)")
@@ -161,6 +189,7 @@ def admin_delete(iid):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return resp(404, {"error": "Item not found"})
         raise
+
 
 def admin_clear(scope):
     filters = {"delivered": Attr("status").eq("DELIVERED"),
@@ -182,6 +211,7 @@ def admin_clear(scope):
             break
         kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
     return resp(200, {"deleted": n})
+
 
 # ---------- router ----------
 
@@ -226,5 +256,5 @@ def handler(event, ctx):
             if parts[2] == "deliver":
                 return deliver(parts[1], body)
         return resp(404, {"error": "Not found"})
-    except (KeyError, ValueError) as e:
+    except (KeyError, ValueError, TypeError) as e:
         return resp(400, {"error": f"Bad request: {e}"})
