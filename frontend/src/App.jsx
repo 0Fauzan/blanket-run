@@ -86,9 +86,29 @@ function AddForm({ label, placeLabel, placeKey, onAdd }) {
   );
 }
 
-function Bundle({ b, me, onAct }) {
+function Bundle({ b, me, requests, onAct }) {
   const mine = me && b.claimedBy === me;
   const status = b.status.toLowerCase();
+
+  const matches = useMemo(
+    () =>
+      requests
+        .filter((r) => norm(r.item) === norm(b.item))
+        .sort((x, y) => y.qty - x.qty),
+    [requests, b.item]
+  );
+  const [pick, setPick] = useState("");
+  const chosen = matches.some((r) => r.id === pick) ? pick : matches[0]?.id || "";
+
+  const dest = b.destId ? requests.find((r) => r.id === b.destId) : null;
+  let changed = null;
+  if (b.status === "CLAIMED" && b.destId) {
+    if (!dest) changed = `${b.destPlace} removed this need.`;
+    else if (dest.qty !== b.destQty)
+      changed = `${b.destPlace} changed its need from ${b.destQty} to ${dest.qty}.`;
+  }
+  const alternative = changed ? matches.find((r) => r.id !== b.destId) : null;
+
   return (
     <li className={`bundle ${status}`}>
       <div className="qty-big">{b.qty}</div>
@@ -100,10 +120,60 @@ function Bundle({ b, me, onAct }) {
           {b.status === "CLAIMED" && `Claimed by ${b.claimedBy}${mine ? " (you)" : ""}`}
           {b.status === "DELIVERED" && "Delivered"}
         </p>
+
+        {b.status === "OPEN" && matches[0] && (
+          <p className="match">
+            Best match: {matches[0].place} needs {matches[0].qty} {matches[0].item}
+          </p>
+        )}
+        {b.status === "OPEN" && matches.length > 1 && (
+          <label className="dest">
+            Deliver to
+            <select value={chosen} onChange={(e) => setPick(e.target.value)}>
+              {matches.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.place} ({r.qty})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {b.status === "OPEN" && (
-          <button className="btn primary" onClick={() => onAct(b.id, "claim")}>
+          <button
+            className="btn primary"
+            onClick={() => onAct(b.id, "claim", { destinationId: chosen || undefined })}
+          >
             Claim pickup
           </button>
+        )}
+
+        {b.status === "CLAIMED" && b.destPlace && !changed && (
+          <p className="route">Delivering to {b.destPlace}</p>
+        )}
+        {changed && (
+          <div className="flag" role="alert">
+            <strong>Heads up.</strong> {changed}
+            {mine && (
+              <div className="actions">
+                {dest && (
+                  <button
+                    className="btn ghost sm"
+                    onClick={() => onAct(b.id, "redirect", { destinationId: dest.id })}
+                  >
+                    Keep going to {dest.place}
+                  </button>
+                )}
+                {alternative && (
+                  <button
+                    className="btn primary sm"
+                    onClick={() => onAct(b.id, "redirect", { destinationId: alternative.id })}
+                  >
+                    Redirect to {alternative.place} ({alternative.qty})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
         {b.status === "CLAIMED" && mine && (
           <button className="btn primary" onClick={() => onAct(b.id, "deliver")}>
@@ -185,7 +255,7 @@ export default function App() {
 
   const me = name.trim();
 
-  async function act(id, action) {
+  async function act(id, action, extra = {}) {
     if (!me) {
       setToast({ text: "Enter your name first, then try again.", bad: true });
       nameRef.current?.focus();
@@ -194,9 +264,16 @@ export default function App() {
     try {
       await api(`/bundles/${id}/${action}`, {
         method: "POST",
-        body: JSON.stringify({ volunteer: me }),
+        body: JSON.stringify({ volunteer: me, ...extra }),
       });
-      setToast({ text: action === "claim" ? "Pickup claimed" : "Marked as delivered" });
+      setToast({
+        text:
+          action === "claim"
+            ? "Pickup claimed"
+            : action === "redirect"
+            ? "Destination updated"
+            : "Marked as delivered",
+      });
     } catch (e) {
       setToast({
         text:
@@ -299,7 +376,7 @@ export default function App() {
             )}
             <ul className="list">
               {sorted.map((b) => (
-                <Bundle key={b.id} b={b} me={me} onAct={act} />
+                <Bundle key={b.id} b={b} me={me} requests={requests} onAct={act} />
               ))}
             </ul>
             <AddForm

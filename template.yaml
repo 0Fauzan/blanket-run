@@ -1,6 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 
+Parameters:
+  AdminKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+
 Globals:
   Function:
     Runtime: python3.13
@@ -8,6 +14,7 @@ Globals:
     Environment:
       Variables:
         TABLE: !Ref Table
+        ADMIN_KEY: !Ref AdminKey
 
 Resources:
   Table:
