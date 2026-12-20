@@ -30,6 +30,10 @@ Resources:
 
   Api:
     Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
 
   Fn:
     Type: AWS::Serverless::Function

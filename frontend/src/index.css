@@ -37,6 +37,7 @@ ul { padding: 0; list-style: none; }
   );
 }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 20px 96px; }
+.admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
 
 .top {
   display: flex; justify-content: space-between; align-items: flex-end;
@@ -54,6 +55,7 @@ ul { padding: 0; list-style: none; }
 .hero b.supply { color: var(--madder); }
 .hero b.demand { color: var(--indigo); }
 .sub { margin-top: 12px; color: var(--muted); }
+.how { margin-top: 6px; color: var(--muted); max-width: 60ch; }
 
 .cols {
   display: grid; grid-template-columns: 1.15fr 1fr;
@@ -80,7 +82,9 @@ h2 { font-size: 1.25rem; font-weight: 650; margin-bottom: 14px; }
 .bundle.delivered .state { color: var(--pine); }
 .bundle .btn { margin-top: 10px; }
 
-.match { margin-top: 6px; font-size: 0.9rem; font-weight: 500; color: var(--indigo); }
+.why { margin-top: 8px; font-size: 0.9rem; color: var(--indigo); max-width: 52ch; }
+.why strong { font-weight: 600; }
+.muted-note { color: var(--muted); }
 .route { margin-top: 6px; font-size: 0.9rem; font-weight: 500; color: var(--pine); }
 .dest { margin-top: 10px; }
 .dest select {
@@ -91,17 +95,34 @@ h2 { font-size: 1.25rem; font-weight: 650; margin-bottom: 14px; }
   margin-top: 10px; padding: 10px 12px; border-radius: 6px;
   background: #fbefcf; border: 1px solid var(--mustard); color: #4d3504;
 }
+.flag .why { color: #4d3504; }
 .flag .actions { margin-top: 8px; flex-wrap: wrap; }
+
+.timeline { margin-top: 12px; font-size: 0.88rem; color: var(--muted); }
+.timeline summary { cursor: pointer; }
+.timeline ol {
+  margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px;
+  border-left: 2px solid var(--line);
+}
+.timeline li { padding-left: 12px; display: grid; }
+.timeline time { font-size: 0.8rem; }
 
 .need {
   background: var(--paper); border: 1px solid var(--line);
   border-radius: 6px; padding: 14px;
 }
+.need.done { border-color: var(--pine); }
+.need.done .need-qty { color: var(--pine); }
 .need-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .need h3 { font-size: 1.05rem; font-weight: 650; }
 .need-qty { font-size: 1.6rem; font-weight: 750; color: var(--indigo); }
-.meter { height: 6px; background: var(--line); border-radius: 999px; margin: 10px 0 2px; overflow: hidden; }
-.meter div { height: 100%; background: var(--pine); }
+.meter {
+  display: flex; height: 6px; background: var(--line);
+  border-radius: 999px; margin: 10px 0 2px; overflow: hidden;
+}
+.meter div { height: 100%; }
+.meter .got { background: var(--pine); }
+.meter .coming { background: var(--mustard); }
 
 label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
 input {
@@ -111,6 +132,10 @@ input {
 .panel {
   display: grid; gap: 12px; background: var(--paper);
   border: 1px solid var(--line); border-radius: 6px; padding: 14px;
+}
+.panel select {
+  width: 100%; padding: 10px 12px; font: inherit; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
 }
 .two { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
 .actions { display: flex; gap: 8px; }
@@ -175,8 +200,8 @@ td select + input { margin-top: 6px; }
 }
 .pill.claimed { background: #fbefcf; color: #70500a; }
 .pill.delivered { background: #dff1e7; color: #1f5c40; }
-.admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
-
-.admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
-
-.confirm { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; width: min(480px, 92vw); padding: 14px 16px; border: 1px solid var(--madder); border-radius: 6px; background: #fff; display: grid; gap: 10px; }
+.confirm {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
+  width: min(480px, 92vw); padding: 14px 16px; border: 1px solid var(--madder);
+  border-radius: 6px; background: #fff; display: grid; gap: 10px;
+}
