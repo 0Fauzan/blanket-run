@@ -175,3 +175,6 @@ td select + input { margin-top: 6px; }
 }
 .pill.claimed { background: #fbefcf; color: #70500a; }
 .pill.delivered { background: #dff1e7; color: #1f5c40; }
+.admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
+
+.admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
