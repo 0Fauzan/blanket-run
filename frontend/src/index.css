@@ -178,3 +178,5 @@ td select + input { margin-top: 6px; }
 .admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
 
 .admin-banner { background: #18213a; color: #fff; padding: 10px 20px; text-align: center; font-weight: 600; }
+
+.confirm { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; width: min(480px, 92vw); padding: 14px 16px; border: 1px solid var(--madder); border-radius: 6px; background: #fff; display: grid; gap: 10px; }

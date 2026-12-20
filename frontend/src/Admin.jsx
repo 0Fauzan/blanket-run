@@ -105,6 +105,8 @@ export default function Admin() {
   const [bundles, setBundles] = useState([]);
   const [requests, setRequests] = useState([]);
   const [msg, setMsg] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const [typed, setTyped] = useState("");
 
   function logout() {
     try { sessionStorage.removeItem(STORE); } catch { /* ignore */ }
@@ -162,18 +164,23 @@ export default function Admin() {
 
   const save = (id, body) => run(() => call(`/admin/items/${id}`, key, "PUT", body), "Changes saved");
   const setStatus = (id, status) => run(() => call(`/admin/items/${id}`, key, "PUT", { status }), "Status updated");
-  const remove = (it) => {
-    if (!window.confirm(`Delete ${it.qty} × ${it.item} at ${it.place}?`)) return;
-    run(() => call(`/admin/items/${it.id}`, key, "DELETE"), "Deleted");
-  };
-  const clear = (scope, text, okText) => {
-    if (!window.confirm(text)) return;
-    run(() => call("/admin/clear", key, "POST", { scope }), okText);
-  };
-  const resetAll = () => {
-    if (window.prompt("This deletes every bundle and need. Type RESET to continue.") !== "RESET") return;
-    run(() => call("/admin/clear", key, "POST", { scope: "all" }), "Everything deleted");
-  };
+
+  const remove = (it) =>
+    setAsk({
+      text: `Delete ${it.qty} × ${it.item} at ${it.place}?`,
+      run: () => run(() => call(`/admin/items/${it.id}`, key, "DELETE"), "Deleted"),
+    });
+  const clear = (scope, text, okText) =>
+    setAsk({
+      text,
+      run: () => run(() => call("/admin/clear", key, "POST", { scope }), okText),
+    });
+  const resetAll = () =>
+    setAsk({
+      text: "This deletes every bundle and need. Type RESET to confirm.",
+      word: "RESET",
+      run: () => run(() => call("/admin/clear", key, "POST", { scope: "all" }), "Everything deleted"),
+    });
 
   const counts = useMemo(() => {
     const c = { OPEN: 0, CLAIMED: 0, DELIVERED: 0 };
@@ -223,10 +230,16 @@ export default function Admin() {
         </div>
 
         <div className="bulk">
-          <button className="btn ghost sm" onClick={() => clear("delivered", "Delete all delivered bundles?", "Delivered bundles cleared")}>
+          <button
+            className="btn ghost sm"
+            onClick={() => clear("delivered", "Delete all delivered bundles?", "Delivered bundles cleared")}
+          >
             Clear delivered
           </button>
-          <button className="btn ghost sm" onClick={() => clear("requests", "Delete all shelter needs?", "Shelter needs cleared")}>
+          <button
+            className="btn ghost sm"
+            onClick={() => clear("requests", "Delete all shelter needs?", "Shelter needs cleared")}
+          >
             Delete all needs
           </button>
           <button className="btn danger sm" onClick={resetAll}>Reset everything</button>
@@ -239,7 +252,9 @@ export default function Admin() {
               <tr><th>Item</th><th>Pickup point</th><th>Qty</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              {bundles.length === 0 && <tr><td colSpan="5" className="empty-cell">No bundles.</td></tr>}
+              {bundles.length === 0 && (
+                <tr><td colSpan="5" className="empty-cell">No bundles.</td></tr>
+              )}
               {bundles.map((b) => (
                 <Row key={b.id} it={b} isBundle onSave={save} onDelete={remove} onStatus={setStatus} />
               ))}
@@ -254,7 +269,9 @@ export default function Admin() {
               <tr><th>Item</th><th>Shelter</th><th>Qty</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              {requests.length === 0 && <tr><td colSpan="4" className="empty-cell">No needs posted.</td></tr>}
+              {requests.length === 0 && (
+                <tr><td colSpan="4" className="empty-cell">No needs posted.</td></tr>
+              )}
               {requests.map((r) => (
                 <Row key={r.id} it={r} isBundle={false} onSave={save} onDelete={remove} onStatus={setStatus} />
               ))}
@@ -262,6 +279,43 @@ export default function Admin() {
           </table>
         </div>
       </div>
+
+      {ask && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm action">
+          <p>{ask.text}</p>
+          {ask.word && (
+            <input
+              autoFocus
+              value={typed}
+              placeholder={ask.word}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          )}
+          <div className="actions">
+            <button
+              className="btn danger sm"
+              disabled={!!ask.word && typed !== ask.word}
+              onClick={async () => {
+                const go = ask.run;
+                setAsk(null);
+                setTyped("");
+                await go();
+              }}
+            >
+              Confirm
+            </button>
+            <button
+              className="btn ghost sm"
+              onClick={() => {
+                setAsk(null);
+                setTyped("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div className={`toast${msg.bad ? " bad" : ""}`} role="status">{msg.text}</div>
